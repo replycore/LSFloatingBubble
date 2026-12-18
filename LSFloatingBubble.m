@@ -69,10 +69,16 @@ static void LSFBLog(NSString *format, ...) {
 - (void)bringWindowToFrontWithBundleId:(NSString *)bundleId;
 - (void)closeWindowWithBundleId:(NSString *)bundleId;
 - (void)minimizeAllWindows;
+- (NSArray<NSDictionary *> *)multitaskWindowSnapshotsWithMaxWidth:(double)maxWidth;
+- (NSDictionary *)tweakAssignments;
+- (NSArray<NSString *> *)availableTweaks;
+- (void)setTweakAssignmentForBundleId:(NSString *)bundleId tweakNames:(NSArray<NSString *> *)names;
 - (void)triggerRenewal;
 - (NSDictionary *)renewalStatus;
 - (void)openInstall;
-- (void)openSettings; // 若本体提供则优先于 livestore://settings 深链
+- (void)openSettings;
+- (NSArray<NSDictionary *> *)pluginExtensionItemsWithKind:(NSString *)kind;
+- (NSDictionary *)invokePluginExtensionItemWithModuleId:(NSString *)moduleId itemId:(NSString *)itemId; // 若本体提供则优先于 livestore://settings 深链
 @end
 
 static NSString *const kLSFBGuestDidChangeNotification = @"LSFloatingGuestDidChangeNotification";
@@ -1243,7 +1249,7 @@ static const char kLSFBAssocValueLabel;
 }
 
 - (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView {
-    return 4;
+    return 5;
 }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
@@ -1251,7 +1257,8 @@ static const char kLSFBAssocValueLabel;
         case 0: return 2;
         case 1: return 3;
         case 2: return MAX((NSInteger)self.multitaskWindows.count, 1);
-        case 3:
+        case 3: return MAX((NSInteger)[self visibleExtensionItems].count, 1);
+        case 4:
             self.guestRowCount = MAX((NSInteger)[self filteredGuests].count, 1);
             return self.guestRowCount;
         default: return 0;
@@ -1264,7 +1271,8 @@ static const char kLSFBAssocValueLabel;
             : @"快捷操作（旧版 LiveStore 无桥接，功能不可用；长按悬浮球可调外观）";
         case 1: return @"JIT / 回环 / 续签";
         case 2: return @"多任务窗口";
-        case 3: return @"客人应用";
+        case 3: return @"第三方扩展";
+        case 4: return @"客人应用";
         default: return nil;
     }
 }
@@ -1283,14 +1291,14 @@ static const char kLSFBAssocValueLabel;
         [header addSubview:button];
         return header;
     }
-    if (section == 3) {
+    if (section == 4) {
         return [self guestHeaderView];
     }
     return nil;
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForHeaderInSection:(NSInteger)section {
-    if (section == 3) return 126;
+    if (section == 4) return 126;
     if (section == 2 && [self bridgeResponds:@selector(minimizeAllWindows)] &&
         self.multitaskWindows.count > 0) return 34;
     return UITableViewAutomaticDimension;
@@ -1431,7 +1439,7 @@ static const char kLSFBAssocValueLabel;
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section == 0) return indexPath.row == 0 ? 60 : 84;
-    if (indexPath.section == 3) return LSFBSettingBool(kLSFBKeyCompact) ? 40 : 56;
+    if (indexPath.section == 4) return LSFBSettingBool(kLSFBKeyCompact) ? 40 : 56;
     return 52;
 }
 
@@ -1464,7 +1472,8 @@ static const char kLSFBAssocValueLabel;
         case 0: return indexPath.row == 0 ? [self currentGuestCell] : [self quickActionsCell];
         case 1: return [self statusCellForRow:indexPath.row];
         case 2: return [self multitaskCellForRow:indexPath.row];
-        case 3: return [self guestCellForRow:indexPath.row];
+        case 3: return [self extensionCellForRow:indexPath.row];
+        case 4: return [self guestCellForRow:indexPath.row];
         default: return [self baseCell];
     }
 }
@@ -1779,7 +1788,33 @@ static const char kLSFBAssocValueLabel;
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section != 3) return;
+    if (indexPath.section == 3) {
+        NSArray<NSDictionary *> *items = [self visibleExtensionItems];
+        if (indexPath.row >= (NSInteger)items.count) return;
+        NSDictionary *item = items[indexPath.row];
+        void (^invoke)(void) = ^{
+            [self collapse];
+            if ([self bridgeResponds:@selector(invokePluginExtensionItemWithModuleId:itemId:)]) {
+                [self.bridge invokePluginExtensionItemWithModuleId:item[@"moduleId"]
+                                                           itemId:item[@"itemId"]];
+            }
+        };
+        if ([item[@"destructive"] boolValue]) {
+            UIAlertController *alert = [UIAlertController
+                alertControllerWithTitle:item[@"title"]
+                message:@"该扩展操作标记为破坏性，确认执行？"
+                preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"取消"
+                style:UIAlertActionStyleCancel handler:nil]];
+            [alert addAction:[UIAlertAction actionWithTitle:@"执行"
+                style:UIAlertActionStyleDestructive
+                handler:^(UIAlertAction *a){ invoke(); }]];
+            [self.window.rootViewController presentViewController:alert
+                                                         animated:YES completion:nil];
+        } else invoke();
+        return;
+    }
+    if (indexPath.section != 4) return;
     NSArray<NSDictionary *> *guests = [self filteredGuests];
     if (indexPath.row >= (NSInteger)guests.count) return;
     NSString *bundleId = guests[indexPath.row][@"bundleId"];
@@ -1953,6 +1988,322 @@ static const char kLSFBAssocValueLabel;
         if (self.state == LSFBStateMenu) [self.tableView reloadData];
     });
     LSFBLog(@"动作: 关闭全部窗口");
+}
+
+
+#pragma mark 任务卡片墙 / 按 App 分配插件
+
+- (void)actionTaskCardWall {
+    if (![self bridgeResponds:@selector(multitaskWindowSnapshotsWithMaxWidth:)]) {
+        [self showSimpleAlert:@"任务卡片墙不可用" message:@"本体未提供窗口快照接口，请更新 LiveStore。"];
+        return;
+    }
+    NSArray<NSDictionary *> *windows =
+        [self.bridge multitaskWindowSnapshotsWithMaxWidth:360] ?: @[];
+    [self collapse];
+    UIView *wall = [UIView new];
+    wall.frame = self.window.bounds;
+    wall.backgroundColor = [UIColor.blackColor colorWithAlphaComponent:0.72];
+    wall.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    objc_setAssociatedObject(wall, &kLSFBAssocBundleId, @"taskCardWall", OBJC_ASSOCIATION_COPY_NONATOMIC);
+    UILabel *title = [UILabel new];
+    title.text = windows.count ? @"任务卡片（点选调前台，上滑关闭）" : @"暂无多任务窗口";
+    title.textColor = UIColor.whiteColor;
+    title.font = [UIFont boldSystemFontOfSize:17];
+    title.frame = CGRectMake(20, 56, wall.bounds.size.width - 100, 28);
+    [wall addSubview:title];
+    UIButton *done = [UIButton buttonWithType:UIButtonTypeSystem];
+    [done setTitle:@"完成" forState:UIControlStateNormal];
+    done.tintColor = UIColor.whiteColor;
+    done.frame = CGRectMake(wall.bounds.size.width - 76, 52, 60, 36);
+    [done addTarget:self action:@selector(actionDismissCardWall:)
+     forControlEvents:UIControlEventTouchUpInside];
+    [wall addSubview:done];
+    UIScrollView *scroll = [UIScrollView new];
+    scroll.frame = CGRectMake(0, 96, wall.bounds.size.width, wall.bounds.size.height - 96);
+    scroll.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [wall addSubview:scroll];
+    CGFloat cardW = (wall.bounds.size.width - 48) / 2.0;
+    CGFloat cardH = cardW * 1.55;
+    for (NSInteger i = 0; i < (NSInteger)windows.count; i++) {
+        NSDictionary *info = windows[i];
+        NSString *bundleId = info[@"bundleId"];
+        UIView *card = [UIView new];
+        card.frame = CGRectMake(16 + (i % 2) * (cardW + 16),
+                                8 + (i / 2) * (cardH + 16), cardW, cardH);
+        card.backgroundColor = UIColor.secondarySystemBackgroundColor;
+        card.layer.cornerRadius = 18;
+        card.clipsToBounds = YES;
+        objc_setAssociatedObject(card, &kLSFBAssocBundleId, bundleId ?: @"", OBJC_ASSOCIATION_COPY_NONATOMIC);
+        UIImageView *shot = [UIImageView new];
+        shot.frame = CGRectMake(0, 36, cardW, cardH - 36);
+        shot.contentMode = UIViewContentModeScaleAspectFill;
+        shot.clipsToBounds = YES;
+        NSData *jpeg = info[@"snapshotJPEG"];
+        if ([info[@"snapshotAvailable"] boolValue] && [jpeg isKindOfClass:NSData.class]) {
+            shot.image = [UIImage imageWithData:jpeg];
+        } else {
+            shot.backgroundColor = UIColor.tertiarySystemFillColor;
+            UILabel *none = [UILabel new];
+            none.text = @"无快照";
+            none.textAlignment = NSTextAlignmentCenter;
+            none.textColor = UIColor.secondaryLabelColor;
+            none.frame = shot.bounds;
+            [shot addSubview:none];
+        }
+        [card addSubview:shot];
+        UILabel *name = [UILabel new];
+        name.text = info[@"name"] ?: info[@"title"] ?: bundleId ?: @"窗口";
+        name.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+        name.frame = CGRectMake(10, 6, cardW - 76, 24);
+        name.lineBreakMode = NSLineBreakByTruncatingTail;
+        [card addSubview:name];
+        UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
+        [close setImage:[UIImage systemImageNamed:@"xmark.circle.fill"] forState:UIControlStateNormal];
+        close.tintColor = UIColor.systemRedColor;
+        close.frame = CGRectMake(cardW - 36, 4, 30, 30);
+        objc_setAssociatedObject(close, &kLSFBAssocBundleId, bundleId ?: @"", OBJC_ASSOCIATION_COPY_NONATOMIC);
+        [close addTarget:self action:@selector(actionCardClose:)
+         forControlEvents:UIControlEventTouchUpInside];
+        [card addSubview:close];
+        UIButton *minimize = [UIButton buttonWithType:UIButtonTypeSystem];
+        [minimize setImage:[UIImage systemImageNamed:@"minus.circle.fill"] forState:UIControlStateNormal];
+        minimize.frame = CGRectMake(cardW - 68, 4, 30, 30);
+        objc_setAssociatedObject(minimize, &kLSFBAssocBundleId, bundleId ?: @"", OBJC_ASSOCIATION_COPY_NONATOMIC);
+        [minimize addTarget:self action:@selector(actionCardMinimize:)
+         forControlEvents:UIControlEventTouchUpInside];
+        [card addSubview:minimize];
+        UITapGestureRecognizer *tap = [[UITapGestureRecognizer alloc]
+            initWithTarget:self action:@selector(actionCardTap:)];
+        [card addGestureRecognizer:tap];
+        UISwipeGestureRecognizer *swipe = [[UISwipeGestureRecognizer alloc]
+            initWithTarget:self action:@selector(actionCardSwipeClose:)];
+        swipe.direction = UISwipeGestureRecognizerDirectionUp;
+        [card addGestureRecognizer:swipe];
+        [scroll addSubview:card];
+    }
+    NSInteger rows = (windows.count + 1) / 2;
+    scroll.contentSize = CGSizeMake(wall.bounds.size.width,
+                                    16 + rows * (cardH + 16));
+    [self.containerView addSubview:wall];
+    LSFBLog(@"动作: 打开任务卡片墙 %lu 窗", (unsigned long)windows.count);
+}
+
+- (void)actionDismissCardWall:(UIButton *)button {
+    [button.superview removeFromSuperview];
+}
+- (void)actionCardTap:(UITapGestureRecognizer *)tap {
+    NSString *bundleId = objc_getAssociatedObject(tap.view, &kLSFBAssocBundleId);
+    [tap.view.superview.superview removeFromSuperview];
+    if (bundleId.length && [self bridgeResponds:@selector(bringWindowToFrontWithBundleId:)]) {
+        [self.bridge bringWindowToFrontWithBundleId:bundleId];
+    }
+}
+- (void)actionCardSwipeClose:(UISwipeGestureRecognizer *)swipe {
+    NSString *bundleId = objc_getAssociatedObject(swipe.view, &kLSFBAssocBundleId);
+    if (bundleId.length && [self bridgeResponds:@selector(closeWindowWithBundleId:)]) {
+        [self.bridge closeWindowWithBundleId:bundleId];
+    }
+    [UIView animateWithDuration:0.25 animations:^{
+        swipe.view.alpha = 0;
+        swipe.view.transform = CGAffineTransformMakeTranslation(0, -60);
+    } completion:^(BOOL finished) { [swipe.view removeFromSuperview]; }];
+}
+- (void)actionCardClose:(UIButton *)button {
+    NSString *bundleId = objc_getAssociatedObject(button, &kLSFBAssocBundleId);
+    if (bundleId.length && [self bridgeResponds:@selector(closeWindowWithBundleId:)]) {
+        [self.bridge closeWindowWithBundleId:bundleId];
+    }
+    [button.superview removeFromSuperview];
+}
+- (void)actionCardMinimize:(UIButton *)button {
+    NSString *bundleId = objc_getAssociatedObject(button, &kLSFBAssocBundleId);
+    // 单窗最小化桥接无实例别名时退回最小化全部
+    if ([self.bridge respondsToSelector:@selector(minimizeWindowWithBundleId:)]) {
+        [(id)self.bridge minimizeWindowWithBundleId:bundleId];
+    } else if ([self bridgeResponds:@selector(minimizeAllWindows)]) {
+        [self.bridge minimizeAllWindows];
+    }
+    [button.superview.superview.superview removeFromSuperview];
+}
+
+- (void)showSimpleAlert:(NSString *)title message:(NSString *)message {
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:title message:message
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好"
+        style:UIAlertActionStyleDefault handler:nil]];
+    UIViewController *host = self.window.rootViewController;
+    [host presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)actionTweakAssignment {
+    if (![self bridgeResponds:@selector(tweakAssignments)] ||
+        ![self bridgeResponds:@selector(setTweakAssignmentForBundleId:tweakNames:)]) {
+        [self showSimpleAlert:@"按 App 分配插件不可用"
+                      message:@"本体未提供分配接口，请更新 LiveStore。"];
+        return;
+    }
+    [self refreshBridgeData];
+    UIAlertController *sheet = [UIAlertController
+        alertControllerWithTitle:@"按 App 分配插件"
+        message:@"选择客人（未分配=全部启用，重启客人生效）"
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSDictionary *guest in self.guests) {
+        NSString *bundleId = guest[@"bundleId"];
+        if (!bundleId.length) continue;
+        NSString *name = guest[@"name"] ?: bundleId;
+        [sheet addAction:[UIAlertAction actionWithTitle:name
+            style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *action) {
+                [self showTweakChecklistForGuest:bundleId name:name];
+            }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"取消"
+        style:UIAlertActionStyleCancel handler:nil]];
+    [self.window.rootViewController presentViewController:sheet
+                                                 animated:YES completion:nil];
+}
+
+- (void)showTweakChecklistForGuest:(NSString *)bundleId name:(NSString *)name {
+    NSDictionary *table = [self.bridge tweakAssignments] ?: @{};
+    NSArray<NSString *> *assigned = table[bundleId];
+    NSArray<NSString *> *available =
+        [self bridgeResponds:@selector(availableTweaks)]
+            ? ([self.bridge availableTweaks] ?: @[]) : [self tweakFileNames];
+    NSMutableSet<NSString *> *enabled = [NSMutableSet set];
+    for (NSString *tweak in available) {
+        if (!assigned || [assigned containsObject:tweak]) {
+            [enabled addObject:tweak];
+        }
+    }
+    UIAlertController *sheet = [UIAlertController
+        alertControllerWithTitle:name
+        message:assigned ? @"已分配：点选切换启用" : @"未分配：全部启用，点选后开始分配"
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSString *tweak in available) {
+        BOOL on = [enabled containsObject:tweak];
+        NSString *label = [NSString stringWithFormat:@"%@ %@",
+            on ? @"✓" : @"○", tweak];
+        [sheet addAction:[UIAlertAction actionWithTitle:label
+            style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *action) {
+                if (on) [enabled removeObject:tweak];
+                else [enabled addObject:tweak];
+                [self.bridge setTweakAssignmentForBundleId:bundleId
+                    tweakNames:enabled.allObjects];
+                LSFBLog(@"动作: 分配插件 %@ -> %@", bundleId, enabled);
+                [self showTweakChecklistForGuest:bundleId name:name];
+            }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"清除分配（全部启用）"
+        style:UIAlertActionStyleDestructive
+        handler:^(UIAlertAction *action) {
+            [self.bridge setTweakAssignmentForBundleId:bundleId tweakNames:nil];
+        }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"完成"
+        style:UIAlertActionStyleCancel handler:nil]];
+    [self.window.rootViewController presentViewController:sheet
+                                                 animated:YES completion:nil];
+}
+
+
+#pragma mark 第三方扩展项（注册表展示/排序/显隐）
+
+- (NSArray<NSDictionary *> *)visibleExtensionItems {
+    if (![self bridgeResponds:@selector(pluginExtensionItemsWithKind:)]) return @[];
+    NSArray<NSDictionary *> *all =
+        [self.bridge pluginExtensionItemsWithKind:@""] ?: @[];
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSArray *hidden = [defaults arrayForKey:@"LSFloatingBubble.hiddenExtensions"] ?: @[];
+    NSArray *order = [defaults arrayForKey:@"LSFloatingBubble.extensionOrder"] ?: @[];
+    NSMutableArray<NSDictionary *> *result = [NSMutableArray array];
+    for (NSDictionary *item in all) {
+        NSString *kind = item[@"kind"];
+        if (![@[@"menuItem", @"quickAction", @"customPage",
+                @"statusIndicator", @"infoCard"] containsObject:kind]) continue;
+        if ([hidden containsObject:item[@"key"] ?: @""]) continue;
+        [result addObject:item];
+    }
+    [result sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) {
+        NSUInteger oa = [order indexOfObject:a[@"key"] ?: @""];
+        NSUInteger ob = [order indexOfObject:b[@"key"] ?: @""];
+        if (oa != ob) return oa < ob ? NSOrderedAscending : NSOrderedDescending;
+        return NSOrderedSame;
+    }];
+    return result;
+}
+
+- (UITableViewCell *)extensionCellForRow:(NSInteger)row {
+    NSArray<NSDictionary *> *items = [self visibleExtensionItems];
+    if (items.count == 0) {
+        return [self unavailableCellWithTitle:@"暂无第三方扩展"
+            detail:[self bridgeResponds:@selector(pluginExtensionItemsWithKind:)]
+                ? @"插件注册后显示" : @"本体未提供注册表"];
+    }
+    NSDictionary *item = items[row];
+    UITableViewCell *cell = [self baseCell];
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    cell.textLabel.text = item[@"title"] ?: item[@"itemId"];
+    NSMutableArray *details = [NSMutableArray array];
+    if ([item[@"subtitle"] length]) [details addObject:item[@"subtitle"]];
+    if ([item[@"value"] length]) [details addObject:item[@"value"]];
+    [details addObject:item[@"moduleId"] ?: @""];
+    cell.detailTextLabel.text = [details componentsJoinedByString:@" · "];
+    NSString *symbol = item[@"symbolName"];
+    cell.imageView.image = symbol.length
+        ? [UIImage systemImageNamed:symbol]
+        : [UIImage systemImageNamed:@"puzzlepiece.extension"];
+    objc_setAssociatedObject(cell, &kLSFBAssocBundleId,
+        [NSString stringWithFormat:@"%@\n%@", item[@"moduleId"], item[@"itemId"]],
+        OBJC_ASSOCIATION_COPY_NONATOMIC);
+    if ([item[@"destructive"] boolValue]) {
+        cell.textLabel.textColor = UIColor.systemRedColor;
+    }
+    return cell;
+}
+
+- (void)actionExtensionManage {
+    if (![self bridgeResponds:@selector(pluginExtensionItemsWithKind:)]) {
+        [self showSimpleAlert:@"第三方扩展不可用" message:@"本体未提供注册表，请更新 LiveStore。"];
+        return;
+    }
+    NSArray<NSDictionary *> *all =
+        [self.bridge pluginExtensionItemsWithKind:@""] ?: @[];
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSArray *hidden = [defaults arrayForKey:@"LSFloatingBubble.hiddenExtensions"] ?: @[];
+    UIAlertController *sheet = [UIAlertController
+        alertControllerWithTitle:@"第三方扩展排序/显隐"
+        message:@"点选切换显隐；长按菜单项上移排序在列表内完成"
+        preferredStyle:UIAlertControllerStyleActionSheet];
+    for (NSDictionary *item in all) {
+        NSString *key = item[@"key"] ?: @"";
+        BOOL isHidden = [hidden containsObject:key];
+        NSString *label = [NSString stringWithFormat:@"%@ %@（%@）",
+            isHidden ? @"○" : @"✓", item[@"title"] ?: key, item[@"kind"]];
+        [sheet addAction:[UIAlertAction actionWithTitle:label
+            style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *action) {
+                NSMutableArray *next = [hidden mutableCopy];
+                if (isHidden) [next removeObject:key];
+                else [next addObject:key];
+                [defaults setObject:next
+                    forKey:@"LSFloatingBubble.hiddenExtensions"];
+                // 排序：被点项移到最前
+                NSMutableArray *order = [[defaults
+                    arrayForKey:@"LSFloatingBubble.extensionOrder"]
+                    ?: @[] mutableCopy];
+                [order removeObject:key];
+                [order insertObject:key atIndex:0];
+                [defaults setObject:order
+                    forKey:@"LSFloatingBubble.extensionOrder"];
+                [self actionExtensionManage];
+            }]];
+    }
+    [sheet addAction:[UIAlertAction actionWithTitle:@"完成"
+        style:UIAlertActionStyleCancel handler:nil]];
+    [self.window.rootViewController presentViewController:sheet
+                                                 animated:YES completion:nil];
 }
 
 #pragma mark 设置面板（长按悬浮球；尺寸/透明度/圆角/背景色/图标/模糊/阴影…）
@@ -2130,7 +2481,7 @@ static const char kLSFBAssocValueLabel;
     [self.settingsScrollView addSubview:iconCard];
 
     // 开关
-    UIView *switchCard = [self settingsCardWithY:&y width:width height:44 * 6 + 12];
+    UIView *switchCard = [self settingsCardWithY:&y width:width height:44 * 9 + 12];
     [self addSwitchRowTo:switchCard y:8 title:@"模糊（玻璃）" key:kLSFBKeyBlur];
     [self addSwitchRowTo:switchCard y:52 title:@"阴影" key:kLSFBKeyShadow];
     [self addSwitchRowTo:switchCard y:96 title:@"描边" key:kLSFBKeyBorder];
@@ -2262,7 +2613,7 @@ static const char kLSFBAssocValueLabel;
     [self.settingsScrollView addSubview:pluginCard];
 
     // 诊断 / 备份 / 每应用
-    UIView *manageCard = [self settingsCardWithY:&y width:width height:44 * 6 + 12];
+    UIView *manageCard = [self settingsCardWithY:&y width:width height:44 * 9 + 12];
     NSArray *manageActions = @[
         @[@"导出诊断日志", NSStringFromSelector(@selector(actionExportLog))],
         @[@"清空诊断日志", NSStringFromSelector(@selector(actionClearLog))],
@@ -2270,6 +2621,9 @@ static const char kLSFBAssocValueLabel;
         @[@"恢复配置（JSON）", NSStringFromSelector(@selector(actionRestoreConfig))],
         @[@"当前客人独立设置：切换确认", NSStringFromSelector(@selector(actionPerAppConfirm))],
         @[@"关闭全部多任务窗口", NSStringFromSelector(@selector(actionCloseAllWindows))],
+        @[@"任务卡片墙", NSStringFromSelector(@selector(actionTaskCardWall))],
+        @[@"按 App 分配插件", NSStringFromSelector(@selector(actionTweakAssignment))],
+        @[@"第三方扩展排序/显隐", NSStringFromSelector(@selector(actionExtensionManage))],
     ];
     for (NSInteger i = 0; i < (NSInteger)manageActions.count; i++) {
         UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
