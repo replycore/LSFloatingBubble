@@ -5,6 +5,7 @@
 // 自建窗口只显示悬浮球与设置，菜单内桥接功能置灰标注不可用，不崩。
 // 诊断日志：Documents/LSFloatingBubble.log
 #import <UIKit/UIKit.h>
+#import <AVFoundation/AVFoundation.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
 
@@ -99,6 +100,42 @@ static NSString *const kLSFBKeyBorderWidth = @"LSFloatingBubble.borderWidth";
 static NSString *const kLSFBKeyAnimationStyle = @"LSFloatingBubble.animationStyle"; // 0 缩放 1 淡入 2 滑入
 static NSString *const kLSFBKeyIdleHalfHide = @"LSFloatingBubble.idleHalfHideEnabled";
 static NSString *const kLSFBKeyUseCustomIcon = @"LSFloatingBubble.useCustomIcon";
+// 原版对照补齐
+static NSString *const kLSFBKeyAppearanceMode = @"LSFloatingBubble.appearanceMode"; //0跟随1日间2夜间
+static NSString *const kLSFBKeyDayColor = @"LSFloatingBubble.dayColorIndex";
+static NSString *const kLSFBKeyNightColor = @"LSFloatingBubble.nightColorIndex";
+static NSString *const kLSFBKeyShape = @"LSFloatingBubble.shape"; //0圆1胶囊2水滴
+static NSString *const kLSFBKeyBreathing = @"LSFloatingBubble.breathingGlow";
+static NSString *const kLSFBKeyGlowColor = @"LSFloatingBubble.glowColorIndex";
+static NSString *const kLSFBKeyCompact = @"LSFloatingBubble.compactMode";
+static NSString *const kLSFBKeyIconBase = @"LSFloatingBubble.iconGlassBase";
+static NSString *const kLSFBKeyMenuIconSize = @"LSFloatingBubble.menuIconSize";
+static NSString *const kLSFBKeyPopAnim = @"LSFloatingBubble.popAnimation"; //0逐个1一起2关
+static NSString *const kLSFBKeyGlassMaterial = @"LSFloatingBubble.glassMaterial"; //0标准1透明
+static NSString *const kLSFBKeySnapDuration = @"LSFloatingBubble.snapDuration";
+static NSString *const kLSFBKeySnapDamping = @"LSFloatingBubble.snapDamping";
+static NSString *const kLSFBKeyIdleDelay = @"LSFloatingBubble.idleFadeDelay";
+static NSString *const kLSFBKeyIdleAlpha = @"LSFloatingBubble.idleFadeAlpha";
+static NSString *const kLSFBKeyHaptics = @"LSFloatingBubble.haptics";
+static NSString *const kLSFBKeyConfirmSwitch = @"LSFloatingBubble.confirmSwitch";
+static NSString *const kLSFBKeyShowRestart = @"LSFloatingBubble.showRestart";
+static NSString *const kLSFBKeyHideLandscape = @"LSFloatingBubble.hideLandscape";
+static NSString *const kLSFBKeyKeepAwake = @"LSFloatingBubble.keepScreenAwake";
+static NSString *const kLSFBKeyKeepAlive = @"LSFloatingBubble.keepAlive";
+static NSString *const kLSFBKeyKeepAliveMinutes = @"LSFloatingBubble.keepAliveMinutes";
+static NSString *const kLSFBKeyAudioGuard = @"LSFloatingBubble.audioGuard";
+static NSString *const kLSFBKeyLongPressDuration = @"LSFloatingBubble.longPressDuration";
+static NSString *const kLSFBKeySwipeOpen = @"LSFloatingBubble.swipeOpenDrawer";
+static NSString *const kLSFBKeyWheelCount = @"LSFloatingBubble.wheelItemCount";
+static NSString *const kLSFBKeyWheelSecond = @"LSFloatingBubble.wheelSecondRing";
+static NSString *const kLSFBKeyWheelDim = @"LSFloatingBubble.wheelDim";
+static NSString *const kLSFBKeyAutoLaunchLast = @"LSFloatingBubble.autoLaunchLast";
+static NSString *const kLSFBKeyLastPage = @"LSFloatingBubble.launchLastPage";
+static NSString *const kLSFBKeyHiddenGuests = @"LSFloatingBubble.hiddenGuests";
+static NSString *const kLSFBKeyShowHidden = @"LSFloatingBubble.showHiddenGuests";
+static NSString *const kLSFBKeyGuestOrder = @"LSFloatingBubble.guestOrder";
+static NSString *const kLSFBKeyPerApp = @"LSFloatingBubble.perAppSettings";
+
 
 static void LSFBRegisterDefaults(void) {
     [[NSUserDefaults standardUserDefaults] registerDefaults:@{
@@ -119,6 +156,18 @@ static void LSFBRegisterDefaults(void) {
         kLSFBKeyAnimationStyle: @0,
         kLSFBKeyIdleHalfHide: @NO,
         kLSFBKeyUseCustomIcon: @NO,
+        kLSFBKeyAppearanceMode: @0, kLSFBKeyDayColor: @0, kLSFBKeyNightColor: @0,
+        kLSFBKeyShape: @0, kLSFBKeyBreathing: @NO, kLSFBKeyGlowColor: @1,
+        kLSFBKeyCompact: @NO, kLSFBKeyIconBase: @YES, kLSFBKeyMenuIconSize: @40.0,
+        kLSFBKeyPopAnim: @0, kLSFBKeyGlassMaterial: @0,
+        kLSFBKeySnapDuration: @0.32, kLSFBKeySnapDamping: @0.82,
+        kLSFBKeyIdleDelay: @4.0, kLSFBKeyIdleAlpha: @0.45,
+        kLSFBKeyHaptics: @YES, kLSFBKeyConfirmSwitch: @NO, kLSFBKeyShowRestart: @YES,
+        kLSFBKeyHideLandscape: @NO, kLSFBKeyKeepAwake: @NO,
+        kLSFBKeyKeepAlive: @NO, kLSFBKeyKeepAliveMinutes: @30.0, kLSFBKeyAudioGuard: @YES,
+        kLSFBKeyLongPressDuration: @0.5, kLSFBKeySwipeOpen: @YES,
+        kLSFBKeyWheelCount: @8.0, kLSFBKeyWheelSecond: @YES, kLSFBKeyWheelDim: @0.35,
+        kLSFBKeyAutoLaunchLast: @NO, kLSFBKeyLastPage: @NO, kLSFBKeyShowHidden: @NO,
     }];
 }
 
@@ -247,13 +296,34 @@ static NSArray<NSString *> *LSFBIconSymbols(void) {
 - (void)applyAppearance {
     CGFloat size = LSFBSettingFloat(kLSFBKeySize);
     CGFloat corner = size * LSFBSettingFloat(kLSFBKeyCornerRatio);
+    NSInteger shape = LSFBSettingInt(kLSFBKeyShape);
+    if (shape == 1) corner = size * 0.32;       // 胶囊
+    if (shape == 2) corner = size * 0.5;        // 水滴（近圆+呼吸光晕）
     self.alpha = LSFBSettingFloat(kLSFBKeyOpacity);
+    // 发光呼吸灯
+    [self.layer removeAnimationForKey:@"lsfbBreathing"];
+    if (LSFBSettingBool(kLSFBKeyBreathing)) {
+        NSArray<UIColor *> *presets2 = LSFBColorPresets();
+        NSInteger gi = MIN(MAX(LSFBSettingInt(kLSFBKeyGlowColor), 1), (NSInteger)presets2.count - 1);
+        self.layer.shadowColor = presets2[gi].CGColor;
+        CABasicAnimation *anim = [CABasicAnimation animationWithKeyPath:@"shadowOpacity"];
+        anim.fromValue = @0.15; anim.toValue = @0.85;
+        anim.duration = 1.1; anim.autoreverses = YES;
+        anim.repeatCount = HUGE_VALF;
+        self.layer.shadowRadius = 14;
+        [self.layer addAnimation:anim forKey:@"lsfbBreathing"];
+    }
     self.layer.cornerRadius = corner;
     self.blurView.layer.cornerRadius = corner;
     self.tintView.layer.cornerRadius = corner;
     self.blurView.hidden = !LSFBSettingBool(kLSFBKeyBlur);
 
     NSInteger colorIndex = LSFBSettingInt(kLSFBKeyColorIndex);
+    // 日间/夜间分别配色（原版自定义主题）
+    NSInteger mode = LSFBSettingInt(kLSFBKeyAppearanceMode);
+    BOOL dark = (mode == 2) || (mode == 0 && self.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+    NSInteger themed = LSFBSettingInt(dark ? kLSFBKeyNightColor : kLSFBKeyDayColor);
+    if (themed > 0) colorIndex = themed;
     NSArray<UIColor *> *presets = LSFBColorPresets();
     if (colorIndex <= 0 || colorIndex >= (NSInteger)presets.count) {
         // 系统玻璃：无模糊时退回系统材质色，保证仍可见
@@ -282,7 +352,7 @@ static NSArray<NSString *> *LSFBIconSymbols(void) {
         self.layer.shadowOffset = CGSizeMake(0, 2 + strength * 6);
         self.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:self.bounds
                                                            cornerRadius:corner].CGPath;
-    } else {
+    } else if (!LSFBSettingBool(kLSFBKeyBreathing)) {
         self.layer.shadowOpacity = 0;
         self.layer.shadowPath = nil;
     }
@@ -350,6 +420,11 @@ static const char kLSFBAssocValueLabel;
 @property (nonatomic, strong) NSTimer *idleTimer;
 @property (nonatomic, assign) BOOL idleHalfHidden;
 @property (nonatomic, strong) UITapGestureRecognizer *outsideTap;
+@property (nonatomic, strong) UILongPressGestureRecognizer *longPressGesture;
+@property (nonatomic, strong) AVAudioPlayer *keepAlivePlayer;
+@property (nonatomic, strong) NSTimer *keepAliveTimer;
+@property (nonatomic, strong) UIView *wheelView;
+@property (nonatomic, assign) BOOL autoLaunchDone;
 + (instancetype)shared;
 - (void)start;
 - (void)reattach;
@@ -601,6 +676,14 @@ static const char kLSFBAssocValueLabel;
 
 - (void)applyPanelAppearance {
     NSInteger colorIndex = LSFBSettingInt(kLSFBKeyColorIndex);
+    NSInteger mode = LSFBSettingInt(kLSFBKeyAppearanceMode);
+    BOOL dark = (mode == 2) || (mode == 0 && self.window.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark);
+    // 材质：标准玻璃 / 透明玻璃
+    self.panelBlurView.effect = [UIBlurEffect effectWithStyle:
+        LSFBSettingInt(kLSFBKeyGlassMaterial) == 1 ? UIBlurEffectStyleSystemUltraThinMaterial
+                                                  : UIBlurEffectStyleSystemMaterial];
+    NSInteger themed = LSFBSettingInt(dark ? kLSFBKeyNightColor : kLSFBKeyDayColor);
+    if (themed > 0) colorIndex = themed;
     NSArray<UIColor *> *presets = LSFBColorPresets();
     BOOL tinted = colorIndex > 0 && colorIndex < (NSInteger)presets.count;
     self.panelBlurView.hidden = !LSFBSettingBool(kLSFBKeyBlur);
@@ -772,7 +855,23 @@ static const char kLSFBAssocValueLabel;
     } else {
         [self scheduleIdleHalfHide];
     }
-    if (state == LSFBStateMenu) [self.tableView reloadData];
+    if (state == LSFBStateMenu) {
+        [self.tableView reloadData];
+        NSInteger pop = LSFBSettingInt(kLSFBKeyPopAnim);
+        if (pop == 0) { // 逐个弹出
+            NSArray *cells = [self.tableView visibleCells];
+            for (NSInteger i = 0; i < (NSInteger)cells.count; i++) {
+                UIView *cell = cells[i];
+                cell.alpha = 0;
+                cell.transform = CGAffineTransformMakeTranslation(0, 14);
+                [UIView animateWithDuration:0.32 delay:i * 0.035
+                     usingSpringWithDamping:0.85 initialSpringVelocity:0.4
+                                    options:UIViewAnimationOptionCurveEaseOut
+                                 animations:^{ cell.alpha = 1; cell.transform = CGAffineTransformIdentity; }
+                                 completion:nil];
+            }
+        }
+    }
     if (state == LSFBStateSettings) [self buildSettingsPanel];
     if (expanding) {
         [self.window makeKeyAndVisible];
@@ -781,6 +880,8 @@ static const char kLSFBAssocValueLabel;
         if (self.previousKeyWindow) [self.previousKeyWindow makeKeyWindow];
         [self storeCenter:self.bubbleCenter];
     }
+    if (state != LSFBStateCollapsed)
+        [[NSUserDefaults standardUserDefaults] setInteger:state forKey:@"LSFloatingBubble.lastState"];
     LSFBLog(@"状态: %ld -> %ld", (long)previous, (long)state);
 }
 
@@ -793,7 +894,7 @@ static const char kLSFBAssocValueLabel;
 - (void)scheduleIdleHalfHide {
     [self.idleTimer invalidate];
     if (!LSFBSettingBool(kLSFBKeyIdleHalfHide) || self.state != LSFBStateCollapsed) return;
-    self.idleTimer = [NSTimer scheduledTimerWithTimeInterval:4.0 repeats:NO
+    self.idleTimer = [NSTimer scheduledTimerWithTimeInterval:MAX(LSFBSettingFloat(kLSFBKeyIdleDelay),0.5) repeats:NO
                                                        block:^(NSTimer *timer) {
         if (self.state != LSFBStateCollapsed || self.appInBackground) return;
         self.idleHalfHidden = YES;
@@ -803,7 +904,7 @@ static const char kLSFBAssocValueLabel;
                                      self.bubbleCenter.y);
         [UIView animateWithDuration:0.35 animations:^{
             self.window.center = center;
-            self.bubbleView.alpha = LSFBSettingFloat(kLSFBKeyOpacity) * 0.45;
+            self.bubbleView.alpha = LSFBSettingFloat(kLSFBKeyOpacity) * LSFBSettingFloat(kLSFBKeyIdleAlpha);
         }];
     }];
 }
@@ -839,9 +940,16 @@ static const char kLSFBAssocValueLabel;
     UILongPressGestureRecognizer *longPress =
         [[UILongPressGestureRecognizer alloc] initWithTarget:self
                                                       action:@selector(handleLongPress:)];
-    longPress.minimumPressDuration = 0.5;
+    longPress.minimumPressDuration = MAX(LSFBSettingFloat(kLSFBKeyLongPressDuration),0.2);
     longPress.delegate = self;
+    self.longPressGesture = longPress;
     [self.bubbleView addGestureRecognizer:longPress];
+    // 向内快速轻扫打开抽屉（原版手势）
+    for (UISwipeGestureRecognizerDirection dir in @[@(UISwipeGestureRecognizerDirectionLeft), @(UISwipeGestureRecognizerDirectionRight)]) {
+        UISwipeGestureRecognizer *swipe = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipeOpen:)];
+        swipe.direction = dir.unsignedIntegerValue;
+        [self.bubbleView addGestureRecognizer:swipe];
+    }
     [self refreshTapDependency];
 }
 
@@ -884,8 +992,8 @@ static const char kLSFBAssocValueLabel;
                 ? CGRectGetMinX(range) : CGRectGetMaxX(range);
         }
         self.bubbleCenter = center;
-        [UIView animateWithDuration:0.32 delay:0
-             usingSpringWithDamping:0.82 initialSpringVelocity:0.6
+        [UIView animateWithDuration:MAX(LSFBSettingFloat(kLSFBKeySnapDuration),0.05) delay:0
+             usingSpringWithDamping:MIN(MAX(LSFBSettingFloat(kLSFBKeySnapDamping),0.1),1.0) initialSpringVelocity:0.6
                             options:UIViewAnimationOptionCurveEaseOut
                          animations:^{ self.window.center = center; }
                          completion:nil];
@@ -907,6 +1015,28 @@ static const char kLSFBAssocValueLabel;
         [self scheduleIdleHalfHide];
         return;
     }
+    [self hapticTick];
+    // 启动上次选择的页面
+    if (LSFBSettingBool(kLSFBKeyLastPage) &&
+        [[NSUserDefaults standardUserDefaults] integerForKey:@"LSFloatingBubble.lastState"] == LSFBStateSettings) {
+        [self transitionToState:LSFBStateSettings];
+    } else {
+        [self transitionToState:LSFBStateMenu];
+    }
+}
+
+- (void)hapticTick {
+    if (!LSFBSettingBool(kLSFBKeyHaptics)) return;
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+}
+
+- (void)handleSwipeOpen:(UISwipeGestureRecognizer *)swipe {
+    if (!LSFBSettingBool(kLSFBKeySwipeOpen) || self.state != LSFBStateCollapsed) return;
+    BOOL leftSide = self.bubbleCenter.x < [self screenBounds].size.width / 2;
+    // 只认向内扫：左贴边向右、右贴边向左
+    if (leftSide && swipe.direction != UISwipeGestureRecognizerDirectionRight) return;
+    if (!leftSide && swipe.direction != UISwipeGestureRecognizerDirectionLeft) return;
+    [self hapticTick];
     [self transitionToState:LSFBStateMenu];
 }
 
@@ -1074,8 +1204,10 @@ static const char kLSFBAssocValueLabel;
     NSMutableArray<NSDictionary *> *result = [NSMutableArray array];
     NSString *query = [self.searchText stringByTrimmingCharactersInSet:
                        NSCharacterSet.whitespaceCharacterSet].lowercaseString;
+    NSArray *hidden = [[NSUserDefaults standardUserDefaults] arrayForKey:kLSFBKeyHiddenGuests] ?: @[];
     for (NSDictionary *guest in self.guests) {
         if (![guest isKindOfClass:NSDictionary.class]) continue;
+        if (!LSFBSettingBool(kLSFBKeyShowHidden) && [hidden containsObject:guest[@"bundleId"] ?: @""]) continue;
         if (self.favoritesOnly && ![self effectiveFavorite:guest]) continue;
         if (query.length) {
             NSString *name = [(guest[@"name"] ?: @"") lowercaseString];
@@ -1095,6 +1227,12 @@ static const char kLSFBAssocValueLabel;
             NSUInteger rb = [recent indexOfObject:b[@"bundleId"] ?: @""];
             if (ra != rb) return ra < rb ? NSOrderedAscending : NSOrderedDescending;
         } else if (sortMode == 0) {
+            NSArray *order = [[NSUserDefaults standardUserDefaults] arrayForKey:kLSFBKeyGuestOrder] ?: @[];
+            NSUInteger oa = [order indexOfObject:a[@"bundleId"] ?: @""];
+            NSUInteger ob = [order indexOfObject:b[@"bundleId"] ?: @""];
+            if (oa != NSNotFound || ob != NSNotFound) {
+                if (oa != ob) return oa < ob ? NSOrderedAscending : NSOrderedDescending;
+            }
             NSInteger scoreA = ([self effectiveFavorite:a] ? 2 : 0) + ([a[@"running"] boolValue] ? 1 : 0);
             NSInteger scoreB = ([self effectiveFavorite:b] ? 2 : 0) + ([b[@"running"] boolValue] ? 1 : 0);
             if (scoreA != scoreB) return scoreA > scoreB ? NSOrderedAscending : NSOrderedDescending;
@@ -1293,7 +1431,7 @@ static const char kLSFBAssocValueLabel;
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
     if (indexPath.section == 0) return indexPath.row == 0 ? 60 : 84;
-    if (indexPath.section == 3) return 56;
+    if (indexPath.section == 3) return LSFBSettingBool(kLSFBKeyCompact) ? 40 : 56;
     return 52;
 }
 
@@ -1388,6 +1526,11 @@ static const char kLSFBAssocValueLabel;
           @"enabled": @([self bridgeResponds:@selector(triggerRenewal)]),
           @"action": NSStringFromSelector(@selector(actionTriggerRenewal))},
     ];
+    NSMutableArray *mutableActions = [actions mutableCopy];
+    if (!LSFBSettingBool(kLSFBKeyShowRestart)) [mutableActions removeObjectAtIndex:1];
+    [mutableActions addObject:@{@"title": @"转盘", @"icon": @"circle.dotted",
+        @"enabled": @YES, @"action": NSStringFromSelector(@selector(actionShowWheel))}];
+    actions = mutableActions;
     UIStackView *stack = [UIStackView new];
     stack.axis = UILayoutConstraintAxisHorizontal;
     stack.distribution = UIStackViewDistributionFillEqually;
@@ -1558,15 +1701,19 @@ static const char kLSFBAssocValueLabel;
     cell.detailTextLabel.text = guest[@"bundleId"];
     NSString *iconPath = guest[@"iconPath"];
     UIImage *icon = iconPath.length ? [UIImage imageWithContentsOfFile:iconPath] : nil;
+    CGFloat iconSide = LSFBSettingBool(kLSFBKeyCompact) ? 28 : LSFBSettingFloat(kLSFBKeyMenuIconSize);
     if (icon) {
-        UIGraphicsBeginImageContextWithOptions(CGSizeMake(40, 40), NO, 0);
-        [icon drawInRect:CGRectMake(0, 0, 40, 40)];
+        UIGraphicsBeginImageContextWithOptions(CGSizeMake(iconSide, iconSide), NO, 0);
+        [icon drawInRect:CGRectMake(0, 0, iconSide, iconSide)];
         icon = UIGraphicsGetImageFromCurrentImageContext();
         UIGraphicsEndImageContext();
     }
     cell.imageView.image = icon ?: [UIImage systemImageNamed:@"app.fill"];
-    cell.imageView.layer.cornerRadius = 8;
+    cell.imageView.layer.cornerRadius = LSFBSettingBool(kLSFBKeyIconBase) ? 10 : 4;
     cell.imageView.clipsToBounds = YES;
+    if (LSFBSettingBool(kLSFBKeyIconBase))
+        cell.imageView.backgroundColor = [UIColor.tertiarySystemFillColor colorWithAlphaComponent:0.7];
+    if (LSFBSettingBool(kLSFBKeyCompact)) cell.detailTextLabel.text = nil;
 
     NSMutableArray<UIView *> *badges = [NSMutableArray array];
     if ([guest[@"running"] boolValue]) {
@@ -1601,7 +1748,33 @@ static const char kLSFBAssocValueLabel;
     if (!indexPath || indexPath.section != 3) return;
     NSArray<NSDictionary *> *guests = [self filteredGuests];
     if (indexPath.row >= (NSInteger)guests.count) return;
-    [self toggleFavoriteForGuest:guests[indexPath.row]];
+    NSDictionary *guest = guests[indexPath.row];
+    [self hapticTick];
+    UIAlertController *sheet = [UIAlertController alertControllerWithTitle:guest[@"name"] ?: guest[@"bundleId"]
+        message:nil preferredStyle:UIAlertControllerStyleActionSheet];
+    [sheet addAction:[UIAlertAction actionWithTitle:[self effectiveFavorite:guest] ? @"取消收藏" : @"收藏"
+        style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ [self toggleFavoriteForGuest:guest]; }]];
+    NSArray *hidden = [[NSUserDefaults standardUserDefaults] arrayForKey:kLSFBKeyHiddenGuests] ?: @[];
+    BOOL isHidden = [hidden containsObject:guest[@"bundleId"] ?: @""];
+    [sheet addAction:[UIAlertAction actionWithTitle:isHidden ? @"取消隐藏" : @"隐藏应用"
+        style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){
+            NSMutableArray *h = [hidden mutableCopy];
+            if (isHidden) [h removeObject:guest[@"bundleId"]]; else [h addObject:guest[@"bundleId"]];
+            [[NSUserDefaults standardUserDefaults] setObject:h forKey:kLSFBKeyHiddenGuests];
+            [self.tableView reloadData];
+        }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"移到最前（排序）" style:UIAlertActionStyleDefault
+        handler:^(UIAlertAction *a){
+            NSMutableArray *order = [[[[NSUserDefaults standardUserDefaults] arrayForKey:kLSFBKeyGuestOrder] ?: @[] mutableCopy];
+            [order removeObject:guest[@"bundleId"]];
+            [order insertObject:guest[@"bundleId"] atIndex:0];
+            [[NSUserDefaults standardUserDefaults] setObject:order forKey:kLSFBKeyGuestOrder];
+            [self.tableView reloadData];
+        }]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    sheet.popoverPresentationController.sourceView = self.tableView;
+    sheet.popoverPresentationController.sourceRect = [self.tableView rectForRowAtIndexPath:indexPath];
+    [self.window.rootViewController presentViewController:sheet animated:YES completion:nil];
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -1610,14 +1783,176 @@ static const char kLSFBAssocValueLabel;
     NSArray<NSDictionary *> *guests = [self filteredGuests];
     if (indexPath.row >= (NSInteger)guests.count) return;
     NSString *bundleId = guests[indexPath.row][@"bundleId"];
-    [self recordRecentGuest:bundleId];
+    void (^launch)(void) = ^{
+        [self recordRecentGuest:bundleId];
+        [self collapse];
+        if (bundleId.length && [self bridgeResponds:@selector(launchGuestWithBundleId:)]) {
+            [self.bridge launchGuestWithBundleId:bundleId];
+            LSFBLog(@"动作: 启动客人 %@", bundleId);
+        } else {
+            LSFBLog(@"动作: 启动客人不可用 bundleId=%@", bundleId);
+        }
+    };
+    NSDictionary *perApp = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kLSFBKeyPerApp] ?: @{};
+    BOOL confirm = LSFBSettingBool(kLSFBKeyConfirmSwitch) ||
+        [perApp[[self currentGuestBundleId] ?: @""][@"confirm"] boolValue];
+    if (confirm && bundleId.length && ![bundleId isEqualToString:[self currentGuestBundleId]]) {
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:
+            [NSString stringWithFormat:@"切换到 %@？", guests[indexPath.row][@"name"] ?: bundleId]
+            message:@"经典单任务切换会结束当前 App 的内存状态；请先保存进度。"
+            preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"继续" style:UIAlertActionStyleDefault
+            handler:^(UIAlertAction *a){ launch(); }]];
+        [self.window.rootViewController presentViewController:alert animated:YES completion:nil];
+    } else launch();
+}
+
+
+#pragma mark 转盘（侧滑轮盘简化复现：弧形图标+第二圈+压暗+点选）
+
+- (void)actionShowWheel {
     [self collapse];
-    if (bundleId.length && [self bridgeResponds:@selector(launchGuestWithBundleId:)]) {
-        [self.bridge launchGuestWithBundleId:bundleId];
-        LSFBLog(@"动作: 启动客人 %@", bundleId);
-    } else {
-        LSFBLog(@"动作: 启动客人不可用 bundleId=%@", bundleId);
+    [self refreshBridgeData];
+    [self.wheelView removeFromSuperview];
+    CGRect bounds = [self screenBounds];
+    // 展开到全屏窗口承载转盘
+    self.window.frame = bounds;
+    self.containerView.frame = bounds;
+    UIView *wheel = [UIView new];
+    wheel.frame = bounds;
+    wheel.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:LSFBSettingFloat(kLSFBKeyWheelDim)];
+    self.wheelView = wheel;
+    [self.containerView addSubview:wheel];
+    UITapGestureRecognizer *closeTap = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(actionCloseWheel)];
+    [wheel addGestureRecognizer:closeTap];
+    NSArray<NSDictionary *> *guests = [self filteredGuests];
+    NSInteger perRing = MAX((NSInteger)LSFBSettingFloat(kLSFBKeyWheelCount), 1);
+    BOOL leftSide = self.bubbleCenter.x < bounds.size.width / 2;
+    CGFloat cx = leftSide ? 0 : bounds.size.width;
+    CGFloat cy = self.bubbleCenter.y;
+    for (NSInteger ring = 0; ring < (LSFBSettingBool(kLSFBKeyWheelSecond) ? 2 : 1); ring++) {
+        CGFloat radius = 150 + ring * 86;
+        for (NSInteger i = 0; i < perRing; i++) {
+            NSInteger idx = ring * perRing + i;
+            if (idx >= (NSInteger)guests.count) break;
+            NSDictionary *guest = guests[idx];
+            CGFloat frac = perRing == 1 ? 0.5 : (CGFloat)i / (perRing - 1);
+            CGFloat angle = (-70 + frac * 140) * M_PI / 180.0;
+            CGFloat x = cx + (leftSide ? 1 : -1) * radius * cos(angle);
+            CGFloat y = cy + radius * sin(angle);
+            UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+            CGFloat side = ring == 0 ? 56 : 46;
+            button.frame = CGRectMake(x - side/2, y - side/2, side, side);
+            button.layer.cornerRadius = side * 0.28;
+            button.clipsToBounds = YES;
+            button.backgroundColor = [UIColor.secondarySystemBackgroundColor colorWithAlphaComponent:0.9];
+            NSString *iconPath = guest[@"iconPath"];
+            UIImage *icon = iconPath.length ? [UIImage imageWithContentsOfFile:iconPath] : nil;
+            [button setImage:icon ?: [UIImage systemImageNamed:@"app.fill"] forState:UIControlStateNormal];
+            button.imageView.contentMode = UIViewContentModeScaleAspectFill;
+            objc_setAssociatedObject(button, &kLSFBAssocBundleId, guest[@"bundleId"], OBJC_ASSOCIATION_COPY_NONATOMIC);
+            [button addTarget:self action:@selector(actionWheelGuest:) forControlEvents:UIControlEventTouchUpInside];
+            [wheel addSubview:button];
+            UILabel *label = [UILabel new];
+            label.text = guest[@"name"] ?: guest[@"bundleId"];
+            label.font = [UIFont systemFontOfSize:10];
+            label.textColor = UIColor.whiteColor;
+            label.textAlignment = NSTextAlignmentCenter;
+            label.frame = CGRectMake(x - 40, y + side/2 + 2, 80, 14);
+            [wheel addSubview:label];
+        }
     }
+    // 回桌面黄弧提示按钮
+    UIButton *home = [UIButton buttonWithType:UIButtonTypeSystem];
+    [home setTitle:@"回桌面" forState:UIControlStateNormal];
+    home.tintColor = UIColor.systemYellowColor;
+    home.frame = CGRectMake(cx + (leftSide ? 18 : -98), cy - 20, 80, 40);
+    [home addTarget:self action:@selector(actionWheelHome) forControlEvents:UIControlEventTouchUpInside];
+    [wheel addSubview:home];
+    [self hapticTick];
+    LSFBLog(@"转盘: 已展开 guests=%lu", (unsigned long)guests.count);
+}
+- (void)actionCloseWheel {
+    [self.wheelView removeFromSuperview]; self.wheelView = nil;
+    [self applyWindowFrameForState:LSFBStateCollapsed animated:YES];
+}
+- (void)actionWheelHome { [self actionCloseWheel]; [self actionReturnHome]; }
+- (void)actionWheelGuest:(UIButton *)button {
+    NSString *bundleId = objc_getAssociatedObject(button, &kLSFBAssocBundleId);
+    [self actionCloseWheel];
+    [self recordRecentGuest:bundleId];
+    if (bundleId.length && [self bridgeResponds:@selector(launchGuestWithBundleId:)])
+        [self.bridge launchGuestWithBundleId:bundleId];
+}
+
+#pragma mark 保活 / 常亮 / 横屏隐藏 / 外观模式
+
+- (void)applyEnvironmentSettings {
+    [UIApplication sharedApplication].idleTimerDisabled = LSFBSettingBool(kLSFBKeyKeepAwake);
+    NSInteger mode = LSFBSettingInt(kLSFBKeyAppearanceMode);
+    self.window.overrideUserInterfaceStyle = mode == 1 ? UIUserInterfaceStyleLight
+        : mode == 2 ? UIUserInterfaceStyleDark : UIUserInterfaceStyleUnspecified;
+    if (LSFBSettingBool(kLSFBKeyHideLandscape) && [self isLandscape] && !self.appInBackground) {
+        [self setWindowHidden:YES];
+    } else if (!self.appInBackground) {
+        [self setWindowHidden:NO];
+    }
+    [self.bubbleView applyAppearance];
+}
+
+- (void)startKeepAliveIfNeeded {
+    if (!LSFBSettingBool(kLSFBKeyKeepAlive) || self.keepAlivePlayer.isPlaying) return;
+    // 静音循环音频保活（原版后台保活）；音频保护=混音不打断
+    AVAudioSessionCategoryOptions options = LSFBSettingBool(kLSFBKeyAudioGuard)
+        ? AVAudioSessionCategoryOptionMixWithOthers : 0;
+    [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback
+                                     withOptions:options error:nil];
+    [[AVAudioSession sharedInstance] setActive:YES error:nil];
+    // 生成 1 秒静音 wav
+    NSMutableData *wav = [NSMutableData data];
+    uint32_t sampleRate = 8000, dataSize = sampleRate * 2;
+    [wav appendData:[@"RIFF" dataUsingEncoding:NSASCIIStringEncoding]];
+    uint32_t riffSize = 36 + dataSize; [wav appendBytes:&riffSize length:4];
+    [wav appendData:[@"WAVEfmt " dataUsingEncoding:NSASCIIStringEncoding]];
+    uint32_t fmtSize = 16; [wav appendBytes:&fmtSize length:4];
+    uint16_t audioFormat = 1, channels = 1; [wav appendBytes:&audioFormat length:2]; [wav appendBytes:&channels length:2];
+    [wav appendBytes:&sampleRate length:4];
+    uint32_t byteRate = sampleRate * 2; [wav appendBytes:&byteRate length:4];
+    uint16_t blockAlign = 2, bits = 16; [wav appendBytes:&blockAlign length:2]; [wav appendBytes:&bits length:2];
+    [wav appendData:[@"data" dataUsingEncoding:NSASCIIStringEncoding]];
+    [wav appendBytes:&dataSize length:4];
+    [wav increaseLengthBy:dataSize];
+    self.keepAlivePlayer = [[AVAudioPlayer alloc] initWithData:wav error:nil];
+    self.keepAlivePlayer.numberOfLoops = -1;
+    self.keepAlivePlayer.volume = 0.01;
+    [self.keepAlivePlayer play];
+    [self.keepAliveTimer invalidate];
+    NSTimeInterval limit = LSFBSettingFloat(kLSFBKeyKeepAliveMinutes) * 60;
+    if (limit > 0) {
+        self.keepAliveTimer = [NSTimer scheduledTimerWithTimeInterval:limit repeats:NO
+            block:^(NSTimer *t){ [self stopKeepAlive]; }];
+    }
+    LSFBLog(@"保活: 已启动 时长=%.0f分钟 混音=%d", LSFBSettingFloat(kLSFBKeyKeepAliveMinutes), LSFBSettingBool(kLSFBKeyAudioGuard));
+}
+- (void)stopKeepAlive {
+    [self.keepAlivePlayer stop]; self.keepAlivePlayer = nil;
+    [self.keepAliveTimer invalidate]; self.keepAliveTimer = nil;
+    LSFBLog(@"保活: 已停止");
+}
+
+- (void)actionCloseAllWindows {
+    for (NSDictionary *w in self.multitaskWindows) {
+        NSString *bid = w[@"bundleId"];
+        if (bid.length && [self bridgeResponds:@selector(closeWindowWithBundleId:)])
+            [self.bridge closeWindowWithBundleId:bid];
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        [self refreshBridgeData];
+        if (self.state == LSFBStateMenu) [self.tableView reloadData];
+    });
+    LSFBLog(@"动作: 关闭全部窗口");
 }
 
 #pragma mark 设置面板（长按悬浮球；尺寸/透明度/圆角/背景色/图标/模糊/阴影…）
@@ -1837,6 +2172,116 @@ static const char kLSFBAssocValueLabel;
     [animationCard addSubview:animationSegmented];
     [self.settingsScrollView addSubview:animationCard];
 
+
+    // 原版对照：形态/呼吸灯/材质/精简
+    UIView *shapeCard = [self settingsCardWithY:&y width:width height:44 * 4 + 56];
+    [shapeCard addSubview:[self settingsLabel:@"形态" frame:CGRectMake(16, 10, 120, 24)]];
+    UISegmentedControl *shapeSeg = [[UISegmentedControl alloc] initWithItems:@[@"圆", @"胶囊", @"水滴"]];
+    shapeSeg.selectedSegmentIndex = LSFBSettingInt(kLSFBKeyShape);
+    shapeSeg.frame = CGRectMake(16, 40, shapeCard.bounds.size.width - 32, 34);
+    objc_setAssociatedObject(shapeSeg, &kLSFBAssocKey, kLSFBKeyShape, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    [shapeSeg addTarget:self action:@selector(settingsSegmentChanged:) forControlEvents:UIControlEventValueChanged];
+    [shapeCard addSubview:shapeSeg];
+    [self addSwitchRowTo:shapeCard y:84 title:@"发光呼吸灯" key:kLSFBKeyBreathing];
+    [self addSwitchRowTo:shapeCard y:128 title:@"精简模式（单列图标）" key:kLSFBKeyCompact];
+    [self addSwitchRowTo:shapeCard y:172 title:@"图标玻璃底座" key:kLSFBKeyIconBase];
+    [self addSliderRowTo:shapeCard y:216 title:@"菜单图标" key:kLSFBKeyMenuIconSize min:28 max:56 format:@"%.0f"];
+    [self.settingsScrollView addSubview:shapeCard];
+
+    UIView *themeCard = [self settingsCardWithY:&y width:width height:44 * 3 + 56];
+    [themeCard addSubview:[self settingsLabel:@"日间与夜间" frame:CGRectMake(16, 10, 160, 24)]];
+    UISegmentedControl *modeSeg = [[UISegmentedControl alloc] initWithItems:@[@"跟随系统", @"日间", @"夜间"]];
+    modeSeg.selectedSegmentIndex = LSFBSettingInt(kLSFBKeyAppearanceMode);
+    modeSeg.frame = CGRectMake(16, 40, themeCard.bounds.size.width - 32, 34);
+    objc_setAssociatedObject(modeSeg, &kLSFBAssocKey, kLSFBKeyAppearanceMode, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    [modeSeg addTarget:self action:@selector(settingsSegmentChanged:) forControlEvents:UIControlEventValueChanged];
+    [themeCard addSubview:modeSeg];
+    [self addSliderRowTo:themeCard y:84 title:@"日间主题" key:kLSFBKeyDayColor min:0 max:7 format:@"%.0f"];
+    [self addSliderRowTo:themeCard y:140 title:@"夜间主题" key:kLSFBKeyNightColor min:0 max:7 format:@"%.0f"];
+    [self.settingsScrollView addSubview:themeCard];
+
+    UIView *animCard = [self settingsCardWithY:&y width:width height:56 * 4 + 56];
+    [animCard addSubview:[self settingsLabel:@"弹出动画" frame:CGRectMake(16, 10, 120, 24)]];
+    UISegmentedControl *popSeg = [[UISegmentedControl alloc] initWithItems:@[@"逐个", @"一起", @"关"]];
+    popSeg.selectedSegmentIndex = LSFBSettingInt(kLSFBKeyPopAnim);
+    popSeg.frame = CGRectMake(16, 40, animCard.bounds.size.width - 32, 34);
+    objc_setAssociatedObject(popSeg, &kLSFBAssocKey, kLSFBKeyPopAnim, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    [popSeg addTarget:self action:@selector(settingsSegmentChanged:) forControlEvents:UIControlEventValueChanged];
+    [animCard addSubview:popSeg];
+    [self addSliderRowTo:animCard y:84 title:@"吸边时长" key:kLSFBKeySnapDuration min:0.1 max:0.8 format:@"%.2f秒"];
+    [self addSliderRowTo:animCard y:140 title:@"回弹阻尼" key:kLSFBKeySnapDamping min:0.3 max:1.0 format:@"%.2f"];
+    [self addSliderRowTo:animCard y:196 title:@"淡化延迟" key:kLSFBKeyIdleDelay min:1 max:15 format:@"%.0f秒"];
+    [self addSliderRowTo:animCard y:252 title:@"淡化透明" key:kLSFBKeyIdleAlpha min:0.1 max:0.9 format:@"%.2f"];
+    [self.settingsScrollView addSubview:animCard];
+
+    UIView *interactCard = [self settingsCardWithY:&y width:width height:44 * 8 + 68];
+    [self addSwitchRowTo:interactCard y:8 title:@"触觉反馈" key:kLSFBKeyHaptics];
+    [self addSwitchRowTo:interactCard y:52 title:@"切换前二次确认" key:kLSFBKeyConfirmSwitch];
+    [self addSwitchRowTo:interactCard y:96 title:@"显示重启按钮" key:kLSFBKeyShowRestart];
+    [self addSwitchRowTo:interactCard y:140 title:@"向内轻扫打开抽屉" key:kLSFBKeySwipeOpen];
+    [self addSwitchRowTo:interactCard y:184 title:@"启动上次选择的页面" key:kLSFBKeyLastPage];
+    [self addSwitchRowTo:interactCard y:228 title:@"自动启动上次客人" key:kLSFBKeyAutoLaunchLast];
+    [self addSwitchRowTo:interactCard y:272 title:@"显示已隐藏应用" key:kLSFBKeyShowHidden];
+    [self addSliderRowTo:interactCard y:316 title:@"长按时长" key:kLSFBKeyLongPressDuration min:0.3 max:1.2 format:@"%.2f秒"];
+    [self.settingsScrollView addSubview:interactCard];
+
+    UIView *envCard = [self settingsCardWithY:&y width:width height:44 * 5 + 68];
+    [self addSwitchRowTo:envCard y:8 title:@"横屏时自动隐藏" key:kLSFBKeyHideLandscape];
+    [self addSwitchRowTo:envCard y:52 title:@"保持屏幕常亮" key:kLSFBKeyKeepAwake];
+    [self addSwitchRowTo:envCard y:96 title:@"后台保活（静音音频）" key:kLSFBKeyKeepAlive];
+    [self addSwitchRowTo:envCard y:140 title:@"回前台不打断音乐" key:kLSFBKeyAudioGuard];
+    [self addSliderRowTo:envCard y:184 title:@"保活时长" key:kLSFBKeyKeepAliveMinutes min:5 max:240 format:@"%.0f分钟"];
+    [self.settingsScrollView addSubview:envCard];
+
+    UIView *wheelCard = [self settingsCardWithY:&y width:width height:44 + 56 * 2 + 12];
+    [self addSliderRowTo:wheelCard y:8 title:@"转盘应用数" key:kLSFBKeyWheelCount min:4 max:12 format:@"%.0f个"];
+    [self addSwitchRowTo:wheelCard y:64 title:@"第二圈应用" key:kLSFBKeyWheelSecond];
+    [self addSliderRowTo:wheelCard y:108 title:@"压暗浓度" key:kLSFBKeyWheelDim min:0 max:0.8 format:@"%.2f"];
+    [self.settingsScrollView addSubview:wheelCard];
+
+    // 插件管理（Documents/Tweaks 启停，重启生效）
+    NSArray<NSString *> *tweaks = [self tweakFileNames];
+    UIView *pluginCard = [self settingsCardWithY:&y width:width height:44 + MAX((NSInteger)tweaks.count, 1) * 44 + 12];
+    [pluginCard addSubview:[self settingsLabel:@"插件管理" frame:CGRectMake(16, 10, 160, 24)]];
+    if (tweaks.count == 0) {
+        [pluginCard addSubview:[self settingsLabel:@"暂无插件" frame:CGRectMake(16, 44, 200, 30)]];
+    }
+    for (NSInteger i = 0; i < (NSInteger)tweaks.count; i++) {
+        NSString *name = tweaks[i];
+        UILabel *label = [self settingsLabel:name frame:CGRectMake(16, 44 + i * 44, pluginCard.bounds.size.width - 90, 30)];
+        label.font = [UIFont systemFontOfSize:13];
+        label.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        [pluginCard addSubview:label];
+        UISwitch *toggle = [UISwitch new];
+        toggle.on = ![name hasSuffix:@".disabled"];
+        toggle.frame = CGRectMake(pluginCard.bounds.size.width - 67, 44 + i * 44, 51, 31);
+        objc_setAssociatedObject(toggle, &kLSFBAssocBundleId, name, OBJC_ASSOCIATION_COPY_NONATOMIC);
+        [toggle addTarget:self action:@selector(actionToggleTweak:) forControlEvents:UIControlEventValueChanged];
+        [pluginCard addSubview:toggle];
+    }
+    [self.settingsScrollView addSubview:pluginCard];
+
+    // 诊断 / 备份 / 每应用
+    UIView *manageCard = [self settingsCardWithY:&y width:width height:44 * 6 + 12];
+    NSArray *manageActions = @[
+        @[@"导出诊断日志", NSStringFromSelector(@selector(actionExportLog))],
+        @[@"清空诊断日志", NSStringFromSelector(@selector(actionClearLog))],
+        @[@"备份配置（JSON）", NSStringFromSelector(@selector(actionBackupConfig))],
+        @[@"恢复配置（JSON）", NSStringFromSelector(@selector(actionRestoreConfig))],
+        @[@"当前客人独立设置：切换确认", NSStringFromSelector(@selector(actionPerAppConfirm))],
+        @[@"关闭全部多任务窗口", NSStringFromSelector(@selector(actionCloseAllWindows))],
+    ];
+    for (NSInteger i = 0; i < (NSInteger)manageActions.count; i++) {
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+        [button setTitle:manageActions[i][0] forState:UIControlStateNormal];
+        button.frame = CGRectMake(16, 8 + i * 44, manageCard.bounds.size.width - 32, 40);
+        button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeft;
+        [button addTarget:self action:NSSelectorFromString(manageActions[i][1])
+         forControlEvents:UIControlEventTouchUpInside];
+        [manageCard addSubview:button];
+    }
+    [self.settingsScrollView addSubview:manageCard];
+
     // 位置/默认
     UIView *miscCard = [self settingsCardWithY:&y width:width height:100];
     UIButton *resetPosition = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -1904,6 +2349,7 @@ static const char kLSFBAssocValueLabel;
     if ([key isEqualToString:kLSFBKeyIdleHalfHide]) {
         if (toggle.on) [self scheduleIdleHalfHide]; else [self wakeFromIdle];
     }
+    [self applyEnvironmentSettings];
     [self refreshAppearance];
     LSFBLog(@"设置: %@=%d", key, toggle.on);
 }
@@ -1973,6 +2419,95 @@ didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> 
     LSFBLog(@"设置: 双击动作=%ld", (long)segmented.selectedSegmentIndex);
 }
 
+
+- (void)settingsSegmentChanged:(UISegmentedControl *)segmented {
+    NSString *key = objc_getAssociatedObject(segmented, &kLSFBAssocKey);
+    LSFBSetSetting(@(segmented.selectedSegmentIndex), key);
+    [self applyEnvironmentSettings];
+    [self refreshAppearance];
+    LSFBLog(@"设置: %@=%ld", key, (long)segmented.selectedSegmentIndex);
+}
+- (NSArray<NSString *> *)tweakFileNames {
+    NSString *dir = [LSFBDocumentsDir() stringByAppendingPathComponent:@"Tweaks"];
+    NSArray *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil] ?: @[];
+    NSMutableArray *result = [NSMutableArray array];
+    for (NSString *f in files) if ([f hasSuffix:@".dylib"] || [f hasSuffix:@".dylib.disabled"]) [result addObject:f];
+    return [result sortedArrayUsingSelector:@selector(localizedCompare:)];
+}
+- (void)actionToggleTweak:(UISwitch *)toggle {
+    NSString *name = objc_getAssociatedObject(toggle, &kLSFBAssocBundleId);
+    NSString *dir = [LSFBDocumentsDir() stringByAppendingPathComponent:@"Tweaks"];
+    NSString *from = [dir stringByAppendingPathComponent:name];
+    NSString *toName = toggle.on ? [name stringByReplacingOccurrencesOfString:@".disabled" withString:@""]
+                                 : [name stringByAppendingString:@".disabled"];
+    NSError *error = nil;
+    [[NSFileManager defaultManager] moveItemAtPath:from
+        toPath:[dir stringByAppendingPathComponent:toName] error:&error];
+    LSFBLog(@"插件启停: %@ -> %@ error=%@", name, toName, error);
+    [self buildSettingsPanel];
+}
+- (void)shareFileAtPath:(NSString *)path {
+    NSURL *url = [NSURL fileURLWithPath:path];
+    UIActivityViewController *share = [[UIActivityViewController alloc]
+        initWithActivityItems:@[url] applicationActivities:nil];
+    share.popoverPresentationController.sourceView = self.panelView;
+    share.popoverPresentationController.sourceRect = self.panelView.bounds;
+    [self.window.rootViewController presentViewController:share animated:YES completion:nil];
+}
+- (void)actionExportLog {
+    [self shareFileAtPath:[LSFBDocumentsDir() stringByAppendingPathComponent:@"LSFloatingBubble.log"]];
+}
+- (void)actionClearLog {
+    [[NSFileManager defaultManager] removeItemAtPath:
+        [LSFBDocumentsDir() stringByAppendingPathComponent:@"LSFloatingBubble.log"] error:nil];
+    LSFBLog(@"诊断日志已清空");
+    [self buildSettingsPanel];
+}
+- (NSString *)configBackupPath {
+    return [LSFBDocumentsDir() stringByAppendingPathComponent:@"LSFloatingBubble-config.json"];
+}
+- (void)actionBackupConfig {
+    NSMutableDictionary *config = [NSMutableDictionary dictionary];
+    NSDictionary *all = [[NSUserDefaults standardUserDefaults] dictionaryRepresentation];
+    for (NSString *key in all) if ([key hasPrefix:@"LSFloatingBubble."]) config[key] = all[key];
+    NSData *data = [NSJSONSerialization dataWithJSONObject:config
+        options:NSJSONWritingPrettyPrinted error:nil];
+    if ([data writeToFile:[self configBackupPath] atomically:YES]) {
+        LSFBLog(@"配置备份: %lu 项", (unsigned long)config.count);
+        [self shareFileAtPath:[self configBackupPath]];
+    }
+}
+- (void)actionRestoreConfig {
+    NSData *data = [NSData dataWithContentsOfFile:[self configBackupPath]];
+    NSDictionary *config = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+    if (![config isKindOfClass:NSDictionary.class]) {
+        LSFBLog(@"配置恢复: 无有效备份文件（先把 JSON 放到 Documents/LSFloatingBubble-config.json）");
+        return;
+    }
+    NSInteger count = 0;
+    for (NSString *key in config) {
+        if ([key hasPrefix:@"LSFloatingBubble."]) {
+            [[NSUserDefaults standardUserDefaults] setObject:config[key] forKey:key];
+            count++;
+        }
+    }
+    [self applyEnvironmentSettings];
+    [self refreshAppearance];
+    [self buildSettingsPanel];
+    LSFBLog(@"配置恢复: %ld 项已生效", (long)count);
+}
+- (void)actionPerAppConfirm {
+    NSString *bid = [self currentGuestBundleId];
+    if (!bid.length) { LSFBLog(@"每应用设置: 当前无客人"); return; }
+    NSMutableDictionary *perApp = [[[[NSUserDefaults standardUserDefaults]
+        dictionaryForKey:kLSFBKeyPerApp] ?: @{} mutableCopy];
+    NSMutableDictionary *entry = [[perApp[bid] ?: @{} mutableCopy];
+    entry[@"confirm"] = @(![entry[@"confirm"] boolValue]);
+    perApp[bid] = entry;
+    [[NSUserDefaults standardUserDefaults] setObject:perApp forKey:kLSFBKeyPerApp];
+    LSFBLog(@"每应用设置: %@ 切换确认=%@", bid, entry[@"confirm"]);
+}
+
 - (void)actionSettingsDone {
     [self collapse];
 }
@@ -2030,12 +2565,22 @@ didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> 
     [self setWindowHidden:NO];
     [self applyDockReplacement];
     [self refreshBridgeData];
+    [self applyEnvironmentSettings];
+    if (LSFBSettingBool(kLSFBKeyAutoLaunchLast) && !self.autoLaunchDone) {
+        self.autoLaunchDone = YES;
+        NSArray *recent = [[NSUserDefaults standardUserDefaults] arrayForKey:kLSFBKeyRecentGuests] ?: @[];
+        if (recent.count && [self bridgeResponds:@selector(launchGuestWithBundleId:)]) {
+            [self.bridge launchGuestWithBundleId:recent.firstObject];
+            LSFBLog(@"自动启动上次客人: %@", recent.firstObject);
+        }
+    }
     LSFBLog(@"已启动: bridge=%@ viaBridgeWindow=%d", self.bridge ? @"有" : @"无（降级）",
             self.usingBridgeWindow);
 }
 
 - (void)handleDidEnterBackground {
     self.appInBackground = YES;
+    [self startKeepAliveIfNeeded];
     [self collapse];
     [self setWindowHidden:YES];
     LSFBLog(@"后台: 悬浮球已隐藏");
@@ -2043,6 +2588,8 @@ didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> 
 
 - (void)handleWillEnterForeground {
     self.appInBackground = NO;
+    [self stopKeepAlive];
+    [self applyEnvironmentSettings];
     [self reattach];
     LSFBLog(@"回前台: 已重挂");
 }
@@ -2068,6 +2615,7 @@ didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> 
         [self applyWindowFrameForState:self.state animated:YES];
         if (self.state == LSFBStateSettings) [self buildSettingsPanel];
         if (self.state == LSFBStateMenu) [self.tableView reloadData];
+        [self applyEnvironmentSettings];
     });
 }
 

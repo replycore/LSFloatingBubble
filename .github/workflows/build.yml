@@ -13,7 +13,7 @@ jobs:
           SDK=$(xcrun --sdk iphoneos --show-sdk-path)
           clang -target arm64-apple-ios17.5 -isysroot "$SDK" \
             -dynamiclib -fobjc-arc -O2 \
-            -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
+            -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework AVFoundation \
             -install_name @rpath/LSFloatingBubble.dylib \
             -o LSFloatingBubble.dylib LSFloatingBubble.m
           file LSFloatingBubble.dylib
