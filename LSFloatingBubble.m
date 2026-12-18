@@ -951,7 +951,7 @@ static const char kLSFBAssocValueLabel;
     self.longPressGesture = longPress;
     [self.bubbleView addGestureRecognizer:longPress];
     // 向内快速轻扫打开抽屉（原版手势）
-    for (UISwipeGestureRecognizerDirection dir in @[@(UISwipeGestureRecognizerDirectionLeft), @(UISwipeGestureRecognizerDirectionRight)]) {
+    for (NSNumber *dir in @[@(UISwipeGestureRecognizerDirectionLeft), @(UISwipeGestureRecognizerDirectionRight)]) {
         UISwipeGestureRecognizer *swipe = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipeOpen:)];
         swipe.direction = dir.unsignedIntegerValue;
         [self.bubbleView addGestureRecognizer:swipe];
@@ -1682,7 +1682,7 @@ static const char kLSFBAssocValueLabel;
 - (void)actionCloseWindow:(UIButton *)button {
     NSString *bundleId = objc_getAssociatedObject(button, &kLSFBAssocBundleId);
     if (bundleId.length && [self bridgeResponds:@selector(closeWindowWithBundleId:)]) {
-        [self.bridge closeWindowWithBundleId:bundleId];
+        [(id)self.bridge closeWindowWithBundleId:bundleId];
         LSFBLog(@"动作: 关闭窗口 %@", bundleId);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
@@ -1774,7 +1774,7 @@ static const char kLSFBAssocValueLabel;
         }]];
     [sheet addAction:[UIAlertAction actionWithTitle:@"移到最前（排序）" style:UIAlertActionStyleDefault
         handler:^(UIAlertAction *a){
-            NSMutableArray *order = [[[[NSUserDefaults standardUserDefaults] arrayForKey:kLSFBKeyGuestOrder] ?: @[] mutableCopy];
+            NSMutableArray *order = [([[NSUserDefaults standardUserDefaults] arrayForKey:kLSFBKeyGuestOrder] ?: @[]) mutableCopy];
             [order removeObject:guest[@"bundleId"]];
             [order insertObject:guest[@"bundleId"] atIndex:0];
             [[NSUserDefaults standardUserDefaults] setObject:order forKey:kLSFBKeyGuestOrder];
@@ -2102,7 +2102,7 @@ static const char kLSFBAssocValueLabel;
 - (void)actionCardSwipeClose:(UISwipeGestureRecognizer *)swipe {
     NSString *bundleId = objc_getAssociatedObject(swipe.view, &kLSFBAssocBundleId);
     if (bundleId.length && [self bridgeResponds:@selector(closeWindowWithBundleId:)]) {
-        [self.bridge closeWindowWithBundleId:bundleId];
+        [(id)self.bridge closeWindowWithBundleId:bundleId];
     }
     [UIView animateWithDuration:0.25 animations:^{
         swipe.view.alpha = 0;
@@ -2112,7 +2112,7 @@ static const char kLSFBAssocValueLabel;
 - (void)actionCardClose:(UIButton *)button {
     NSString *bundleId = objc_getAssociatedObject(button, &kLSFBAssocBundleId);
     if (bundleId.length && [self bridgeResponds:@selector(closeWindowWithBundleId:)]) {
-        [self.bridge closeWindowWithBundleId:bundleId];
+        [(id)self.bridge closeWindowWithBundleId:bundleId];
     }
     [button.superview removeFromSuperview];
 }
@@ -2853,9 +2853,8 @@ didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> 
 - (void)actionPerAppConfirm {
     NSString *bid = [self currentGuestBundleId];
     if (!bid.length) { LSFBLog(@"每应用设置: 当前无客人"); return; }
-    NSMutableDictionary *perApp = [[[[NSUserDefaults standardUserDefaults]
-        dictionaryForKey:kLSFBKeyPerApp] ?: @{} mutableCopy];
-    NSMutableDictionary *entry = [[perApp[bid] ?: @{} mutableCopy];
+    NSMutableDictionary *perApp = [([[NSUserDefaults standardUserDefaults] dictionaryForKey:kLSFBKeyPerApp] ?: @{}) mutableCopy];
+    NSMutableDictionary *entry = [(perApp[bid] ?: @{}) mutableCopy];
     entry[@"confirm"] = @(![entry[@"confirm"] boolValue]);
     perApp[bid] = entry;
     [[NSUserDefaults standardUserDefaults] setObject:perApp forKey:kLSFBKeyPerApp];
