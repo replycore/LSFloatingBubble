@@ -1682,7 +1682,7 @@ static const char kLSFBAssocValueLabel;
 - (void)actionCloseWindow:(UIButton *)button {
     NSString *bundleId = objc_getAssociatedObject(button, &kLSFBAssocBundleId);
     if (bundleId.length && [self bridgeResponds:@selector(closeWindowWithBundleId:)]) {
-        [(id)self.bridge closeWindowWithBundleId:bundleId];
+        [self.bridge performSelector:@selector(closeWindowWithBundleId:) withObject:bundleId];
         LSFBLog(@"动作: 关闭窗口 %@", bundleId);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
@@ -2102,7 +2102,7 @@ static const char kLSFBAssocValueLabel;
 - (void)actionCardSwipeClose:(UISwipeGestureRecognizer *)swipe {
     NSString *bundleId = objc_getAssociatedObject(swipe.view, &kLSFBAssocBundleId);
     if (bundleId.length && [self bridgeResponds:@selector(closeWindowWithBundleId:)]) {
-        [(id)self.bridge closeWindowWithBundleId:bundleId];
+        [self.bridge performSelector:@selector(closeWindowWithBundleId:) withObject:bundleId];
     }
     [UIView animateWithDuration:0.25 animations:^{
         swipe.view.alpha = 0;
@@ -2112,7 +2112,7 @@ static const char kLSFBAssocValueLabel;
 - (void)actionCardClose:(UIButton *)button {
     NSString *bundleId = objc_getAssociatedObject(button, &kLSFBAssocBundleId);
     if (bundleId.length && [self bridgeResponds:@selector(closeWindowWithBundleId:)]) {
-        [(id)self.bridge closeWindowWithBundleId:bundleId];
+        [self.bridge performSelector:@selector(closeWindowWithBundleId:) withObject:bundleId];
     }
     [button.superview removeFromSuperview];
 }
@@ -2120,7 +2120,7 @@ static const char kLSFBAssocValueLabel;
     NSString *bundleId = objc_getAssociatedObject(button, &kLSFBAssocBundleId);
     // 单窗最小化桥接无实例别名时退回最小化全部
     if ([self.bridge respondsToSelector:@selector(minimizeWindowWithBundleId:)]) {
-        [(id)self.bridge minimizeWindowWithBundleId:bundleId];
+        [self.bridge performSelector:@selector(minimizeWindowWithBundleId:) withObject:bundleId];
     } else if ([self bridgeResponds:@selector(minimizeAllWindows)]) {
         [self.bridge minimizeAllWindows];
     }
