@@ -1,0 +1,24 @@
+name: Build dylib
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile LSFloatingBubble.dylib
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          clang -target arm64-apple-ios17.5 -isysroot "$SDK" \
+            -dynamiclib -fobjc-arc -O2 \
+            -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore \
+            -install_name @rpath/LSFloatingBubble.dylib \
+            -o LSFloatingBubble.dylib LSFloatingBubble.m
+          file LSFloatingBubble.dylib
+          shasum -a 256 LSFloatingBubble.dylib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LSFloatingBubble
+          path: LSFloatingBubble.dylib
