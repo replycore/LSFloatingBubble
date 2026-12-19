@@ -16,6 +16,7 @@ jobs:
             -framework UIKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework AVFoundation \
             -install_name @rpath/LSFloatingBubble.dylib \
             -o LSFloatingBubble.dylib LSFloatingBubble.m
+          codesign --force --sign - LSFloatingBubble.dylib
           file LSFloatingBubble.dylib
           shasum -a 256 LSFloatingBubble.dylib
       - uses: actions/upload-artifact@v4
