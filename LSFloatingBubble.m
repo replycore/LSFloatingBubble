@@ -60,6 +60,8 @@ static void LSFBLog(NSString *format, ...) {
 - (void)returnHome;
 - (NSString *)currentGuestBundleId;
 - (void)setDockHandleHidden:(BOOL)hidden; // 替代模式：隐藏本体 Dock 把手
+- (void)setFloatingIslandHidden:(BOOL)hidden; // 禁用本体悬浮岛（把手+扇形+表面）
+- (BOOL)isFloatingIslandHidden;
 // 替代现有 UI/功能（多任务/JIT/回环/续签/安装）
 - (NSDictionary *)jitStatus;
 - (void)setJITEnabled:(BOOL)enabled;
@@ -155,7 +157,7 @@ static void LSFBRegisterDefaults(void) {
         kLSFBKeyShadowStrength: @0.35,
         kLSFBKeyEdgeSnap: @YES,
         kLSFBKeyDoubleTap: @0,
-        kLSFBKeyReplaceDock: @NO,
+        kLSFBKeyReplaceDock: @YES, // 默认禁用本体悬浮岛，避免与悬浮球重复显示
         kLSFBKeySortMode: @0,
         kLSFBKeyBorder: @YES,
         kLSFBKeyBorderWidth: @0.5,
@@ -381,6 +383,25 @@ static NSArray<NSString *> *LSFBIconSymbols(void) {
 
 @end
 
+/// 容器视图：触摸到达即落日志，判别 hitTest 与手势链哪一环断。
+@interface LSFBContainerView : UIView
+@end
+@implementation LSFBContainerView
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    UIView *hit = [super hitTest:point withEvent:event];
+    LSFBLog(@"hitTest: point=%@ hit=%@ frame=%@ alpha=%.2f hidden=%d",
+            NSStringFromCGPoint(point),
+            hit ? NSStringFromClass(hit.class) : @"nil",
+            NSStringFromCGRect(self.frame), self.alpha, self.hidden);
+    return hit;
+}
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    LSFBLog(@"touchesBegan: point=%@",
+            NSStringFromCGPoint([touches.anyObject locationInView:self]));
+    [super touchesBegan:touches withEvent:event];
+}
+@end
+
 #pragma mark - 控制器
 
 typedef NS_ENUM(NSInteger, LSFBState) {
@@ -580,7 +601,7 @@ static const char kLSFBAssocValueLabel;
 
 - (void)buildContentIfNeeded {
     if (self.containerView) return;
-    self.containerView = [UIView new];
+    self.containerView = [LSFBContainerView new];
     self.containerView.backgroundColor = UIColor.clearColor;
     self.containerView.userInteractionEnabled = YES;
     self.containerView.autoresizingMask =
@@ -721,9 +742,48 @@ static const char kLSFBAssocValueLabel;
 /// 创建或重挂窗口：优先桥接窗口（本体管理层级，客人之上），
 /// 无桥接降级自建 UIWindow。窗口只包住内容（球/面板+阴影留白），
 /// 不全屏，不挡客人触摸。
+/// 层级诊断：scene 状态 / 窗口显隐 / root 与容器 frame / 同 scene
+/// 全部窗口（查上层窗吃触摸）。启动与重挂各落一次。
+- (void)logWindowHierarchy:(NSString *)tag {
+    UIWindow *w = self.window;
+    if (!w) { LSFBLog(@"层级 %@: 无窗口", tag); return; }
+    LSFBLog(@"层级 %@: sceneState=%ld window=%@ frame=%@ hidden=%d alpha=%.2f interaction=%d key=%d rootFrame=%@ containerFrame=%@ bubbleFrame=%@",
+            tag, (long)w.windowScene.activationState,
+            NSStringFromClass(w.class), NSStringFromCGRect(w.frame),
+            w.hidden, w.alpha, w.userInteractionEnabled, w.isKeyWindow,
+            NSStringFromCGRect(w.rootViewController.view.frame),
+            NSStringFromCGRect(self.containerView.frame),
+            NSStringFromCGRect(self.bubbleView.frame));
+    for (UIWindow *other in w.windowScene.windows) {
+        LSFBLog(@"层级 %@: scene窗 %@ level=%.0f frame=%@ hidden=%d alpha=%.2f interaction=%d key=%d",
+                tag, NSStringFromClass(other.class), other.windowLevel,
+                NSStringFromCGRect(other.frame), other.hidden, other.alpha,
+                other.userInteractionEnabled, other.isKeyWindow);
+    }
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if ([scene isKindOfClass:UIWindowScene.class])
+            LSFBLog(@"层级 %@: scene %@ state=%ld windows=%lu", tag,
+                    NSStringFromClass(scene.class),
+                    (long)scene.activationState,
+                    (unsigned long)((UIWindowScene *)scene).windows.count);
+    }
+}
+
 - (BOOL)ensureWindow {
     [self resolveBridge];
-    if (self.window && self.window.windowScene) return YES;
+    if (self.window && self.window.windowScene) {
+        // 窗口挂在非活跃 scene（双 WindowGroup 冷启动抢先创建）时
+        // 可见但触摸不投递：迁到当前活跃 scene。
+        UIWindowScene *active = [self activeWindowScene];
+        if (active && self.window.windowScene != active &&
+            active.activationState == UISceneActivationStateForegroundActive) {
+            LSFBLog(@"窗口: scene 迁移 %ld -> 活跃 scene",
+                    (long)self.window.windowScene.activationState);
+            self.window.windowScene = active;
+            [self applyWindowFrameForState:self.state animated:NO];
+        }
+        return YES;
+    }
     UIWindowScene *scene = [self activeWindowScene];
     if (!scene) {
         LSFBLog(@"窗口: 暂无 UIWindowScene，稍后重试");
@@ -751,12 +811,23 @@ static const char kLSFBAssocValueLabel;
     }
     UIViewController *root = [UIViewController new];
     root.view.backgroundColor = UIColor.clearColor;
+    root.view.userInteractionEnabled = YES;
     [root.view addSubview:self.containerView];
     window.rootViewController = root;
+    // root 替换后钉 frame：隐藏窗换 root 时 UIKit 未必立即把
+    // root.view 尺寸对齐窗口，frame 错位会让 hitTest 落空。
+    root.view.frame = window.bounds;
+    root.view.autoresizingMask =
+        UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.containerView.frame = root.view.bounds;
     self.bubbleCenter = [self storedCenter];
     [self applyWindowFrameForState:self.state animated:NO];
+    root.view.frame = window.bounds;
+    self.containerView.frame = root.view.bounds;
+    [self layoutContent];
     LSFBLog(@"窗口: 已创建 viaBridge=%d level=%.0f frame=%@",
             viaBridge, window.windowLevel, NSStringFromCGRect(window.frame));
+    [self logWindowHierarchy:@"创建"];
     return YES;
 }
 
@@ -782,6 +853,7 @@ static const char kLSFBAssocValueLabel;
         [self applyWindowFrameForState:LSFBStateCollapsed animated:NO];
     }
     [self setWindowHidden:NO];
+    [self logWindowHierarchy:@"重挂"];
     [self applyDockReplacement];
     [self.bubbleView applyAppearance];
     [self refreshRunningDot];
@@ -790,8 +862,11 @@ static const char kLSFBAssocValueLabel;
 }
 
 - (void)applyDockReplacement {
-    if ([self bridgeResponds:@selector(setDockHandleHidden:)]) {
-        BOOL replace = LSFBSettingBool(kLSFBKeyReplaceDock);
+    BOOL replace = LSFBSettingBool(kLSFBKeyReplaceDock);
+    if ([self bridgeResponds:@selector(setFloatingIslandHidden:)]) {
+        [self.bridge setFloatingIslandHidden:replace];
+        LSFBLog(@"禁用本体悬浮岛: setFloatingIslandHidden=%d", replace);
+    } else if ([self bridgeResponds:@selector(setDockHandleHidden:)]) {
         [self.bridge setDockHandleHidden:replace];
         LSFBLog(@"替代模式: setDockHandleHidden=%d", replace);
     }
@@ -2510,11 +2585,12 @@ static const char kLSFBAssocValueLabel;
     [self addSwitchRowTo:switchCard y:96 title:@"描边" key:kLSFBKeyBorder];
     [self addSwitchRowTo:switchCard y:140 title:@"边缘吸附" key:kLSFBKeyEdgeSnap];
     [self addSwitchRowTo:switchCard y:184 title:@"闲置半隐藏" key:kLSFBKeyIdleHalfHide];
-    [self addSwitchRowTo:switchCard y:228 title:@"替代 Dock 把手" key:kLSFBKeyReplaceDock];
+    [self addSwitchRowTo:switchCard y:228 title:@"禁用本体悬浮岛" key:kLSFBKeyReplaceDock];
     [self.settingsScrollView addSubview:switchCard];
-    if (![self bridgeResponds:@selector(setDockHandleHidden:)]) {
+    if (![self bridgeResponds:@selector(setFloatingIslandHidden:)] &&
+        ![self bridgeResponds:@selector(setDockHandleHidden:)]) {
         UILabel *note = [UILabel new];
-        note.text = @"替代 Dock 把手需本体桥接支持，当前不可用";
+        note.text = @"禁用本体悬浮岛需本体桥接支持，当前不可用";
         note.font = [UIFont systemFontOfSize:12];
         note.textColor = UIColor.tertiaryLabelColor;
         note.frame = CGRectMake(32, y - 8, width - 64, 18);
