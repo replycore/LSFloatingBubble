@@ -263,6 +263,10 @@ static NSArray<NSString *> *LSFBIconSymbols(void) {
     return self;
 }
 
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    return CGRectContainsPoint(CGRectInset(self.bounds, -12, -12), point);
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     self.blurView.frame = self.bounds;
@@ -578,11 +582,13 @@ static const char kLSFBAssocValueLabel;
     if (self.containerView) return;
     self.containerView = [UIView new];
     self.containerView.backgroundColor = UIColor.clearColor;
+    self.containerView.userInteractionEnabled = YES;
     self.containerView.autoresizingMask =
         UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
 
     self.bubbleView = [[LSFBBubbleView alloc] initWithFrame:CGRectZero];
     self.bubbleView.accessibilityLabel = @"悬浮球";
+    self.bubbleView.userInteractionEnabled = YES;
     [self.containerView addSubview:self.bubbleView];
     [self installGestures];
 
@@ -636,12 +642,19 @@ static const char kLSFBAssocValueLabel;
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
        shouldReceiveTouch:(UITouch *)touch {
+    CGPoint point = [touch locationInView:self.containerView];
     if (gestureRecognizer == self.outsideTap) {
-        CGPoint point = [touch locationInView:self.containerView];
         return self.state != LSFBStateCollapsed &&
                !CGRectContainsPoint(self.panelView.frame, point);
     }
-    return YES;
+    // 球手势挂在 container（承接窗口留白区），只认球扩展命中区
+    BOOL hit = self.state == LSFBStateCollapsed &&
+        CGRectContainsPoint(CGRectInset(self.bubbleView.frame, -12, -12), point);
+    LSFBLog(@"触摸: %@ point=%@ bubbleFrame=%@ hit=%d state=%ld",
+            NSStringFromClass(gestureRecognizer.class),
+            NSStringFromCGPoint(point), NSStringFromCGRect(self.bubbleView.frame),
+            hit, (long)self.state);
+    return hit;
 }
 
 - (void)handleOutsideTap:(UITapGestureRecognizer *)tap {
@@ -731,6 +744,7 @@ static const char kLSFBAssocValueLabel;
     self.window = window;
     self.usingBridgeWindow = viaBridge;
     window.backgroundColor = UIColor.clearColor;
+    window.userInteractionEnabled = YES;
     window.overrideUserInterfaceStyle = UIUserInterfaceStyleUnspecified;
     if (window.windowLevel < UIWindowLevelAlert - 1) {
         window.windowLevel = UIWindowLevelAlert - 1;
@@ -931,30 +945,39 @@ static const char kLSFBAssocValueLabel;
     UIPanGestureRecognizer *pan =
         [[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(handlePan:)];
     pan.delegate = self;
-    [self.bubbleView addGestureRecognizer:pan];
+    pan.cancelsTouchesInView = NO;
+    pan.delaysTouchesBegan = NO;
+    [self.containerView addGestureRecognizer:pan];
 
     self.singleTap =
         [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleSingleTap:)];
     self.singleTap.numberOfTapsRequired = 1;
-    [self.bubbleView addGestureRecognizer:self.singleTap];
+    self.singleTap.delegate = self;
+    self.singleTap.cancelsTouchesInView = NO;
+    self.singleTap.delaysTouchesBegan = NO;
+    [self.containerView addGestureRecognizer:self.singleTap];
 
     self.doubleTap =
         [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleDoubleTap:)];
     self.doubleTap.numberOfTapsRequired = 2;
-    [self.bubbleView addGestureRecognizer:self.doubleTap];
+    self.doubleTap.delegate = self;
+    self.doubleTap.cancelsTouchesInView = NO;
+    [self.containerView addGestureRecognizer:self.doubleTap];
 
     UILongPressGestureRecognizer *longPress =
         [[UILongPressGestureRecognizer alloc] initWithTarget:self
                                                       action:@selector(handleLongPress:)];
     longPress.minimumPressDuration = MAX(LSFBSettingFloat(kLSFBKeyLongPressDuration),0.2);
     longPress.delegate = self;
+    longPress.cancelsTouchesInView = NO;
+    longPress.delaysTouchesBegan = NO;
     self.longPressGesture = longPress;
-    [self.bubbleView addGestureRecognizer:longPress];
+    [self.containerView addGestureRecognizer:longPress];
     // 向内快速轻扫打开抽屉（原版手势）
     for (NSNumber *dir in @[@(UISwipeGestureRecognizerDirectionLeft), @(UISwipeGestureRecognizerDirectionRight)]) {
         UISwipeGestureRecognizer *swipe = [[UISwipeGestureRecognizer alloc] initWithTarget:self action:@selector(handleSwipeOpen:)];
         swipe.direction = dir.unsignedIntegerValue;
-        [self.bubbleView addGestureRecognizer:swipe];
+        [self.containerView addGestureRecognizer:swipe];
     }
     [self refreshTapDependency];
 }
